@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Slideshow</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100vw; height: 100vh; overflow: hidden; background: #000; }
+
+#bg-a, #bg-b {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  background-size: cover; background-position: center;
+  background-repeat: no-repeat;
+  transition: opacity 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity;
+}
+#bg-a { opacity: 1; z-index: 1; }
+#bg-b { opacity: 0; z-index: 0; }
+
+#info {
+  position: absolute; bottom: 24px; right: 32px; z-index: 10;
+  color: rgba(255,255,255,0.5); font-family: 'Segoe UI', sans-serif;
+  font-size: 13px; letter-spacing: 0.5px;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+  transition: opacity 0.5s;
+}
+</style>
+</head>
+<body>
+<div id="bg-a"></div>
+<div id="bg-b"></div>
+<div id="info"></div>
+
+<script>
+// ─── 配置 ───
+const CONFIG = {
+  // 图片文件夹（修改为你的 wallpaper-lab output 路径）
+  imageFolder: 'F:/claude/wallpaper-lab/output',
+  // 切换间隔（秒）
+  interval: 30,
+  // 支持的文件扩展名
+  extensions: ['.png', '.jpg', '.jpeg', '.webp', '.bmp'],
+  // 淡入淡出时长（秒）
+  fadeDuration: 1.5
+};
+
+// ─── 运行时 ───
+let images = [];
+let currentIdx = 0;
+let toggle = false; // false=显示A, true=显示B
+let timer = null;
+
+const elA = document.getElementById('bg-a');
+const elB = document.getElementById('bg-b');
+const elInfo = document.getElementById('info');
+
+// 从本地文件夹读取图片列表（通过 Lively 的 file:// 协议）
+// 注意：Lively 的 CEF 浏览器支持 file:// 协议访问本地文件
+async function scanFolder() {
+  images = [];
+  // 尝试通过预定义的图片列表（由 bridge.py 生成）
+  // 如果 bridge.py 注入了 IMAGE_LIST，直接使用
+  if (typeof IMAGE_LIST !== 'undefined' && IMAGE_LIST.length > 0) {
+    images = IMAGE_LIST;
+    return;
+  }
+  // 备用：尝试列出文件夹
+  try {
+    const resp = await fetch('file:///' + CONFIG.imageFolder.replace(/\\/g, '/') + '/');
+    // 这通常不会成功，需要后端列表
+  } catch(e) {
+    // 静默失败
+  }
+}
+
+function getImageUrl(idx) {
+  if (images.length === 0) return '';
+  const n = ((idx % images.length) + images.length) % images.length;
+  return images[n];
+}
+
+function switchImage() {
+  const targetEl = toggle ? elA : elB;
+  const hideEl = toggle ? elB : elA;
+  const nextIdx = (currentIdx + 1) % images.length;
+
+  const url = getImageUrl(nextIdx);
+  if (!url) return;
+
+  // 预加载
+  const img = new Image();
+  img.onload = () => {
+    targetEl.style.backgroundImage = `url(${url})`;
+    targetEl.style.opacity = '1';
+    hideEl.style.opacity = '0';
+    currentIdx = nextIdx;
+    toggle = !toggle;
+    updateInfo();
+  };
+  img.onerror = () => {
+    // 跳过无效图片
+    images.splice(nextIdx, 1);
+    if (images.length > 0) switchImage();
+  };
+  img.src = url;
+}
+
+function updateInfo() {
+  if (images.length === 0) {
+    elInfo.textContent = '';
+    return;
+  }
+  const name = decodeURIComponent(images[currentIdx].split('/').pop() || '');
+  elInfo.textContent = `${currentIdx + 1}/${images.length}  ${name}`;
+}
+
+async function init() {
+  // 尝试读取 bridge.py 注入的图片列表
+  if (typeof IMAGE_LIST !== 'undefined') {
+    images = IMAGE_LIST;
+  }
+
+  if (images.length === 0) {
+    elA.style.background = 'linear-gradient(135deg, #0c0c1d 0%, #1a1a3e 50%, #0d0d2b 100%)';
+    elInfo.textContent = '等待 AI 生成壁纸...';
+    // 每10秒重试扫描
+    setTimeout(init, 10000);
+    return;
+  }
+
+  // 显示第一张
+  const url = getImageUrl(0);
+  if (url) {
+    const img = new Image();
+    img.onload = () => {
+      elA.style.backgroundImage = `url(${url})`;
+      updateInfo();
+    };
+    img.src = url;
+  }
+
+  // 开始轮播
+  timer = setInterval(switchImage, CONFIG.interval * 1000);
+}
+
+// 启动
+init();
+
+// 清理
+window.addEventListener('beforeunload', () => {
+  if (timer) clearInterval(timer);
+});
+</script>
+</body>
+</html>

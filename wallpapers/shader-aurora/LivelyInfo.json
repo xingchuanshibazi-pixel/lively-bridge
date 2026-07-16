@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.2.1.0",
+  "Title": "Shader Aurora",
+  "Thumbnail": "",
+  "Preview": "",
+  "Desc": "WebGL极光着色器 — 纯GPU渲染, 星空+极光帷幕, ~2MB显存",
+  "Author": "Lively Bridge",
+  "License": "MIT",
+  "Contact": "https://github.com/xingchuanshibazi-pixel/lively-bridge",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": "--pause-event true",
+  "IsAbsolutePath": false
+}

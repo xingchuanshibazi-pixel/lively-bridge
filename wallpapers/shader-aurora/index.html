@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Shader Aurora</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100vw; height: 100vh; overflow: hidden; background: #000; }
+canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<script>
+// ─── WebGL 极光着色器 ───
+// GPU渲染，~2MB VRAM，不影响系统性能
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+
+// 顶点着色器（全屏四边形）
+const vertSrc = `#version 300 es
+in vec2 position;
+void main() {
+  gl_Position = vec4(position, 0.0, 1.0);
+}`;
+
+// 片元着色器（极光效果 — 超轻量，无纹理采样）
+const fragSrc = `#version 300 es
+precision highp float;
+uniform vec2 u_resolution;
+uniform float u_time;
+out vec4 fragColor;
+
+// 噪声函数
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    v += a * noise(p);
+    p *= 2.0;
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  float t = u_time * 0.15;
+
+  // 极光帷幕
+  float aurora = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float yOff = fi * 0.25 + 0.15;
+    float wave = sin(uv.x * 4.0 + t * (1.5 + fi) + fi * 2.0) * 0.08;
+    float dist = abs(uv.y - (yOff + wave));
+    float band = smoothstep(0.12, 0.0, dist) * (0.6 - fi * 0.18);
+    // 添加细节噪声
+    float detail = fbm(vec2(uv.x * 5.0 + t * 0.5, uv.y * 3.0 - t * 0.2 + fi));
+    aurora += band * (0.7 + detail * 0.3);
+  }
+
+  // 颜色渐变（绿→紫→蓝）
+  float green = sin(uv.y * 3.0 + t * 0.5) * 0.5 + 0.5;
+  vec3 col1 = vec3(0.05, 0.55, 0.3);   // 翠绿
+  vec3 col2 = vec3(0.3, 0.1, 0.55);     // 紫
+  vec3 col3 = vec3(0.05, 0.2, 0.55);    // 深蓝
+  vec3 auroraColor = mix(col1, col2, green);
+  auroraColor = mix(auroraColor, col3, uv.y * 0.6);
+
+  // 星空背景
+  float stars = 0.0;
+  for (int i = 0; i < 30; i++) {
+    vec2 starPos = vec2(
+      hash(vec2(float(i) * 13.7, 0.0)),
+      hash(vec2(0.0, float(i) * 17.3))
+    );
+    float twinkle = sin(u_time * (1.5 + float(i) * 0.3)) * 0.3 + 0.7;
+    stars += 0.015 / (length(uv - starPos) + 0.001) * twinkle;
+  }
+
+  vec3 color = vec3(0.0);
+  color += auroraColor * aurora;
+  color += vec3(0.6, 0.7, 0.9) * stars * 0.8;
+  color += vec3(0.02, 0.01, 0.05) * 0.3; // 深空底色
+
+  fragColor = vec4(color, 1.0);
+}`;
+
+function compileShader(type, src) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, src);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.warn('Shader error:', gl.getShaderInfoLog(shader));
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
+}
+
+function createProgram() {
+  const vs = compileShader(gl.VERTEX_SHADER, vertSrc);
+  const fs = compileShader(gl.FRAGMENT_SHADER, fragSrc);
+  if (!vs || !fs) return null;
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+
+  // 全屏四边形
+  const verts = new Float32Array([-1,-1, 1,-1, -1,1, 1,1]);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+
+  const posLoc = gl.getAttribLocation(prog, 'position');
+  gl.enableVertexAttribArray(posLoc);
+  gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+  return {
+    program: prog,
+    uniforms: {
+      resolution: gl.getUniformLocation(prog, 'u_resolution'),
+      time: gl.getUniformLocation(prog, 'u_time')
+    }
+  };
+}
+
+// ─── 启动 ───
+resize();
+const app = createProgram();
+
+if (app) {
+  let startTime = performance.now();
+
+  function render(now) {
+    gl.useProgram(app.program);
+    gl.uniform2f(app.uniforms.resolution, canvas.width, canvas.height);
+    gl.uniform1f(app.uniforms.time, (now - startTime) * 0.001);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    requestAnimationFrame(render);
+  }
+
+  requestAnimationFrame(render);
+} else {
+  // WebGL 不可用时的备用渐变
+  document.body.style.background = 'linear-gradient(180deg, #020010 0%, #0a1040 40%, #051030 70%, #010515 100%)';
+  console.warn('WebGL not available, using static gradient');
+}
+
+window.addEventListener('resize', resize);
+</script>
+</body>
+</html>

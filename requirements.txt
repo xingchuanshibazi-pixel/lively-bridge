@@ -1,0 +1,10 @@
+# Lively Bridge — Python 依赖
+# 基础依赖（必装）
+Pillow>=9.0
+
+# 可选: wallpaper-lab 集成
+# 如果要用 schedule 命令，还需要:
+# torch
+# realesrgan
+# basicsr
+# opencv-python

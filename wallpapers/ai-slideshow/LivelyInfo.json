@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.2.1.0",
+  "Title": "AI Slideshow",
+  "Thumbnail": "",
+  "Preview": "",
+  "Desc": "AI生成壁纸自动轮播 — 淡入淡出切换, 平滑过渡",
+  "Author": "Lively Bridge",
+  "License": "MIT",
+  "Contact": "https://github.com/xingchuanshibazi-pixel/lively-bridge",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

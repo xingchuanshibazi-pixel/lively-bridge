@@ -1,0 +1,33 @@
+# Lively Bridge — 配置
+# =====================
+
+# 图片/视频源
+sources:
+  # wallpaper-lab AI 生成输出目录
+  wallpaper_lab_output: "F:/claude/wallpaper-lab/output"
+  # 自定义图片文件夹
+  custom_folders: []
+
+# Lively Wallpaper 路径（通常无需修改）
+lively:
+  library_dir: ""  # 留空=自动检测 %LOCALAPPDATA%/Lively Wallpaper/Library/wallpapers
+  layout_file: ""  # 留空=自动检测
+
+# 轮播设置
+slideshow:
+  interval: 30        # 切换间隔（秒）
+  effect: fade        # fade | cut
+  shuffle: false      # 随机顺序
+
+# 粒子设置
+particles:
+  count: 80           # 粒子数量（4GB 内存建议 50-100）
+  speed: 0.8          # 上升速度
+  color_theme: warm   # warm | cool | aurora
+
+# 定时生成（需要 wallpaper-lab）
+scheduler:
+  enabled: false
+  interval_min: 30    # 生成间隔（分钟）
+  preset: abstract    # sd | abstract | characters | all
+  orientation: landscape
