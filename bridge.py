@@ -197,11 +197,15 @@ def cmd_list(args):
 # ═══════════════════════════════════════════════════════════
 
 def _scan_images(folder: Path):
-    """扫描文件夹中的图片文件"""
+    """扫描文件夹中的图片文件（排除 4x 超分和预览文件）"""
     exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
     files = []
     for f in sorted(folder.iterdir()):
         if f.suffix.lower() in exts and f.is_file():
+            name = f.stem
+            # 跳过超分和预览文件
+            if name.endswith("_4x") or name.endswith("_preview"):
+                continue
             files.append(f)
     return files
 
@@ -229,11 +233,22 @@ def _ensure_wallpaper_dir(name: str) -> Path:
 
 def _create_slideshow_wallpaper(image_folder: Path, name: str = "ai-slideshow",
                                  interval: int = 30, effect: str = "fade"):
-    """创建 HTML 图片轮播壁纸"""
+    """创建 HTML 图片轮播壁纸（复制图片到 Lively 目录避免 file:// 问题）"""
     dest = _ensure_wallpaper_dir(name)
 
     images = _scan_images(image_folder)
-    image_list = [f"file:///{str(f).replace(chr(92), '/')}" for f in images]
+    if not images:
+        print("⚠️ 没有找到图片")
+        return
+
+    # 复制图片到 Lively 壁纸目录
+    img_dir = dest / "images"
+    img_dir.mkdir(exist_ok=True)
+    image_names = []
+    for img in images:
+        dst_name = img.name
+        shutil.copy2(str(img), str(img_dir / dst_name))
+        image_names.append("images/" + dst_name)
 
     html = f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
@@ -248,31 +263,37 @@ body {{ background:#000; overflow:hidden; width:100vw; height:100vh; }}
 </style></head><body>
 <div id="container"></div>
 <script>
-const IMAGES = {json.dumps(image_list)};
+const IMAGES = {json.dumps(image_names)};
 const INTERVAL = {interval * 1000};
 let idx = 0;
 const container = document.getElementById('container');
 
-// 预创建两个 div 用于交叉淡入淡出
 const slides = [document.createElement('div'), document.createElement('div')];
 slides.forEach(s => {{ s.className = 'slide'; container.appendChild(s); }});
 
-function show(n) {{
-  const img = slides[n % 2];
-  img.style.backgroundImage = `url(${{IMAGES[idx]}})`;
-  // 等图片加载完再显示
-  const tmp = new Image();
-  tmp.onload = () => {{
-    slides.forEach(s => s.classList.remove('active'));
-    img.classList.add('active');
-  }};
-  tmp.src = IMAGES[idx];
+function preload(url) {{
+  return new Promise((resolve) => {{
+    const img = new Image();
+    img.onload = () => resolve();
+    img.onerror = () => resolve();
+    img.src = url;
+  }});
+}}
+
+async function show(nextIdx) {{
+  const n = nextIdx % 2;
+  const img = slides[n];
+  img.style.backgroundImage = 'url(' + IMAGES[nextIdx] + ')';
+  await preload(IMAGES[nextIdx]);
+  slides.forEach(s => s.classList.remove('active'));
+  img.classList.add('active');
+  idx = nextIdx;
 }}
 
 show(0);
 setInterval(() => {{
-  idx = (idx + 1) % IMAGES.length;
-  show(idx);
+  const next = (idx + 1) % IMAGES.length;
+  show(next);
 }}, INTERVAL);
 </script></body></html>"""
 
